@@ -1,16 +1,16 @@
 #!/bin/bash
 
 # Dataset and output paths
-DATASET_DIR=/scratch/data/kitti/data_odometry_color/dataset/sequences/
+DATASET_DIR=/home/suleiman/data/kitti/sequences/
 OUTPUT_DIR=vo_results_online/
 
 # Pretrained models
-POSE_NET=checkpoints/exp_pose112_model_best.pth.tar
-DISP_NET=checkpoints/dispnet112_model_best.pth.tar
+POSE_NET=checkpoints/models_Dec28/exp_pose112_model_best.pth.tar
+DISP_NET=checkpoints/models_Dec28/dispnet112_model_best.pth.tar
 
 # Run online VO test
 CUDA_VISIBLE_DEVICES=0 \
-python test_vo_online.py \
+/home/suleiman/micromamba/envs/orbsfm/bin/python test_vo_online.py \
     -p 1 \
     -s 0.1 \
     -c 0.5 \
@@ -34,4 +34,4 @@ python test_vo_online.py \
     # --output-disp  # Optional output disparity
 
 # Evaluate VO results
-python ./kitti_eval/eval_odom.py --result=$OUTPUT_DIR --align='7dof'
+/home/suleiman/micromamba/envs/orbsfm/bin/python ./kitti_eval/eval_odom.py --result=$OUTPUT_DIR --align='7dof'

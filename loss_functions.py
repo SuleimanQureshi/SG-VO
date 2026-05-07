@@ -47,13 +47,13 @@ compute_ssim_loss = SSIM().to(device)
 
 # photometric loss
 # geometry consistency loss
-def compute_photo_and_geometry_loss(tgt_img, ref_imgs, intrinsics, tgt_depth, ref_depths, poses, poses_inv, max_scales, with_ssim, with_mask, with_auto_mask, padding_mode):
+def compute_photo_and_geometry_loss(tgt_img, ref_imgs, intrinsics, tgt_depth, ref_depths, poses, poses_inv, max_scales, with_ssim, with_mask, with_auto_mask, padding_mode, tgt_dynamic_mask=None, ref_dynamic_masks=None):
 
     photo_loss = 0
     geometry_loss = 0
 
     num_scales = min(len(tgt_depth), max_scales)
-    for ref_img, ref_depth, pose, pose_inv in zip(ref_imgs, ref_depths, poses, poses_inv):
+    for i, (ref_img, ref_depth, pose, pose_inv) in enumerate(zip(ref_imgs, ref_depths, poses, poses_inv)):
         for s in range(num_scales):
 
             # upsample depth
@@ -68,10 +68,15 @@ def compute_photo_and_geometry_loss(tgt_img, ref_imgs, intrinsics, tgt_depth, re
                 tgt_depth_scaled = F.interpolate(tgt_depth[s], (h, w), mode='nearest')
                 ref_depth_scaled = F.interpolate(ref_depth[s], (h, w), mode='nearest')
 
+            ext_mask_fwd = (1.0 - tgt_dynamic_mask) if tgt_dynamic_mask is not None else None
+            ext_mask_inv = (1.0 - ref_dynamic_masks[i]) if ref_dynamic_masks is not None else None
+
             photo_loss1, geometry_loss1 = compute_pairwise_loss(tgt_img_scaled, ref_img_scaled, tgt_depth_scaled, ref_depth_scaled, pose,
-                                                                intrinsic_scaled, with_ssim, with_mask, with_auto_mask, padding_mode)
+                                                                intrinsic_scaled, with_ssim, with_mask, with_auto_mask, padding_mode,
+                                                                external_valid_mask=ext_mask_fwd)
             photo_loss2, geometry_loss2 = compute_pairwise_loss(ref_img_scaled, tgt_img_scaled, ref_depth_scaled, tgt_depth_scaled, pose_inv,
-                                                                intrinsic_scaled, with_ssim, with_mask, with_auto_mask, padding_mode)
+                                                                intrinsic_scaled, with_ssim, with_mask, with_auto_mask, padding_mode,
+                                                                external_valid_mask=ext_mask_inv)
 
             photo_loss += (photo_loss1 + photo_loss2)
             geometry_loss += (geometry_loss1 + geometry_loss2)
@@ -79,7 +84,7 @@ def compute_photo_and_geometry_loss(tgt_img, ref_imgs, intrinsics, tgt_depth, re
     return photo_loss, geometry_loss
 
 
-def compute_pairwise_loss(tgt_img, ref_img, tgt_depth, ref_depth, pose, intrinsic, with_ssim, with_mask, with_auto_mask, padding_mode):
+def compute_pairwise_loss(tgt_img, ref_img, tgt_depth, ref_depth, pose, intrinsic, with_ssim, with_mask, with_auto_mask, padding_mode, external_valid_mask=None):
 
     ref_img_warped, valid_mask, projected_depth, computed_depth = inverse_warp2(ref_img, tgt_depth, ref_depth, pose, intrinsic, padding_mode)
 
@@ -90,6 +95,9 @@ def compute_pairwise_loss(tgt_img, ref_img, tgt_depth, ref_depth, pose, intrinsi
     if with_auto_mask == True:
         auto_mask = (diff_img.mean(dim=1, keepdim=True) < (tgt_img - ref_img).abs().mean(dim=1, keepdim=True)).float() * valid_mask
         valid_mask = auto_mask
+
+    if external_valid_mask is not None:
+        valid_mask = valid_mask * external_valid_mask
 
     if with_ssim == True:
         ssim_map = compute_ssim_loss(tgt_img, ref_img_warped)

@@ -52,7 +52,8 @@ def resnet_multiimage_input(num_layers, pretrained=False, num_input_images=1, in
     model = ResNetMultiImageInput(block_type, blocks, num_input_images=num_input_images, input_image_channel=input_image_channel)
 
     if pretrained:
-        loaded = model_zoo.load_url(models.resnet.model_urls['resnet{}'.format(num_layers)])
+        _weights_fn = {18: models.resnet18, 50: models.resnet50}[num_layers]
+        loaded = _weights_fn(weights='IMAGENET1K_V1').state_dict()
         expand = int(num_input_images * input_image_channel / 3)
         loaded['conv1.weight'] = torch.cat(
             [loaded['conv1.weight']] * expand, 1) / num_input_images
@@ -88,7 +89,8 @@ class ResnetEncoder(nn.Module):
         if num_input_images > 1:
             self.encoder = resnet_multiimage_input(num_layers, pretrained, num_input_images, input_image_channel)
         else:
-            self.encoder = resnets[num_layers](pretrained)
+            weights = 'IMAGENET1K_V1' if pretrained else None
+            self.encoder = resnets[num_layers](weights=weights)
 
         if num_layers > 34:
             self.num_ch_enc[1:] *= 4
