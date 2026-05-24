@@ -73,10 +73,26 @@ class YoloMasker:
 - A `visualize_overlay(img, mask)` helper for Phase 0.4.
 
 ### Disk caching
-Same masks are reused across all 6 ablation cells × 2 sequences-of-runs. Add cache:
-- Layout: `$CACHE_DIR/{dataset}/{sequence}/{stem}.npy` (uint8, shape `[H, W]`).
-- CLI: `python yolo_mask.py precompute --dataset-dir DIR --sequence 09 --out-dir $CACHE_DIR` precomputes all frames per sequence with a tqdm bar (per CLAUDE.md Python conventions).
+Two separate caches are maintained (standard masks and shadow-extended masks):
+- Layout: `$CACHE_DIR/{sequence}/{stem}.npy` (uint8, shape `[H, W]`).
+- CLI: `python yolo_mask.py precompute --dataset-dir DIR --sequence 09 --out-dir $CACHE_DIR` precomputes all frames per sequence with a tqdm bar.
+- Shadow-extended cache uses `--shadow-px 40 --shadow-thresh 0.7` and writes to a separate dir.
 - `YoloMasker.get_mask(sequence, stem)` checks cache first.
+
+**Precompute commands (run before ablation):**
+```bash
+# Standard masks
+python yolo_mask.py precompute \
+    --dataset-dir /home/administrator/data/kitti/sequences/ \
+    --out-dir /home/administrator/cache/kitti_yolo_masks/ \
+    --dilate-px 5
+
+# Shadow-extended masks
+python yolo_mask.py precompute \
+    --dataset-dir /home/administrator/data/kitti/sequences/ \
+    --out-dir /home/administrator/cache/kitti_yolo_masks_shadow/ \
+    --dilate-px 5 --shadow-px 40 --shadow-thresh 0.7
+```
 
 ### Boundary-condition logging
 Per-frame metadata sidecar `$CACHE_DIR/{sequence}/_stats.json`: list of `{stem, fraction_masked, n_orb_kp_after_masking}`. This feeds the Phase 5 risk register.
@@ -151,23 +167,31 @@ def extract_orb_posthoc(rgb_uint8, dynamic_mask):
 ## Phase 4 — Ablation runner
 
 ### New file: `run_ablation.py`
-Drives the 2 × 3 = 6 cells:
+Drives the 2 × 5 = 10 cells:
 
-|                       | no-SOA              | SOA                 |
-|-----------------------|---------------------|---------------------|
-| Baseline (no masking) | `test_vo.py`        | `test_vo_online.py` |
-| Approach A (prefilter)| `test_vo_masked --mask-mode prefilter` | `test_vo_online_masked --mask-mode prefilter` |
-| Approach B (posthoc)  | `test_vo_masked --mask-mode posthoc`   | `test_vo_online_masked --mask-mode posthoc`   |
+|                              | no-SOA                                            | SOA                                               |
+|------------------------------|---------------------------------------------------|---------------------------------------------------|
+| Baseline (no masking)        | `test_vo.py`                                      | `test_vo_online.py`                               |
+| Prefilter (standard mask)    | `test_vo_masked --mask-mode prefilter`            | `test_vo_online_masked --mask-mode prefilter`     |
+| Posthoc (standard mask)      | `test_vo_masked --mask-mode posthoc`              | `test_vo_online_masked --mask-mode posthoc`       |
+| Prefilter + shadow fix       | `test_vo_masked --mask-mode prefilter` + shadow cache | `test_vo_online_masked --mask-mode prefilter` + shadow cache |
+| Posthoc + shadow fix         | `test_vo_masked --mask-mode posthoc` + shadow cache   | `test_vo_online_masked --mask-mode posthoc` + shadow cache   |
+
+Shadow fix uses a separately precomputed mask cache (`--yolo-shadow-cache-dir`) with `--shadow-px 40 --shadow-thresh 0.7` applied during `yolo_mask.py precompute`. Running both standard and shadow variants allows direct comparison of shadow correction impact.
 
 For each (cell × sequence) pair:
 1. Run inference, write trajectory `vo_results/{cell}/{sequence}.txt`.
-2. Call `kitti_eval/eval_odom.py --result=vo_results/{cell}/ --align=7dof` (or `eval_odom_vkitti.py` for vKITTI).
+2. Call `kitti_eval/eval_odom.py --result=vo_results/{cell}/ --align=7dof`.
 3. Parse stdout for `ATE`, `t_err %`, `r_err deg/100m`.
 
-Write final aggregate to `vo_results/ablation_table.md` (and `.csv`) with rows = sequences, columns grouped by cell. Also produce a per-metric mean across sequences row.
+Outputs:
+- `vo_results/ablation_table.csv` — all 10 cells × 3 metrics × 11 seqs + mean row
+- `vo_results/ablation_table.md` — two sub-tables (no-SOA and SOA) + delta tables:
+  - **Posthoc − Prefilter**: measures value of RGB fill vs. ORB-only suppression
+  - **Shadow − No-shadow**: measures impact of shadow masking correction
 
 ### Bash wrapper: `scripts/run_ablation.sh`
-Loops `for sequence in $(seq -w 00 10)` and calls `run_ablation.py` per sequence. Resumes from cache if a `.txt` already exists (so partial reruns are cheap).
+Loops `for sequence in $(seq -w 00 10)` and calls `run_ablation.py` per sequence with both `--yolo-cache-dir` and `--yolo-shadow-cache-dir`. Resumes from cache if a `.txt` already exists.
 
 ---
 
@@ -176,8 +200,9 @@ Loops `for sequence in $(seq -w 00 10)` and calls `run_ablation.py` per sequence
 ### Risks tracked automatically (per CLAUDE.md: never claim long-running processes complete without verifying):
 - **Frame-level kp count after masking**: read from `_stats.json` produced in Phase 1. Flag any sequence where >5% of frames have <100 ORB keypoints post-masking. Surface in `vo_results/risk_report.md`.
 - **Photo-loss spike check**: in the SOA + Approach A logs, compute per-frame ratio `loss_iter_i / median_loss_per_sequence`. Flag frames > 3× median. If frequent on heavily-masked frames, the loss masking is leaking somewhere (the validity mask isn't propagating).
-- **Approach A vs B delta**: produce `vo_results/A_vs_B_summary.md` reporting ΔATE = ATE_B − ATE_A. A large positive Δ means the RGB encoder's exposure to dynamic objects is the dominant problem, not the ORB keypoints (the finding the user called out as interesting).
-- **SOA × masking interaction**: report `(SOA_baseline − no-SOA_baseline)` vs `(SOA_A − no-SOA_A)`. If the latter is larger, masking and SOA compound — strong publishable finding.
+- **Approach B vs A delta**: ΔATE = ATE_posthoc − ATE_prefilter reported in `ablation_table.md`. A large positive Δ means the RGB encoder's exposure to dynamic objects dominates (not just the ORB keypoints).
+- **Shadow fix delta**: ΔATE = ATE_shadow − ATE_noshadow. Negative = shadow suppression helps; near-zero = shadow leakage was not a significant factor on KITTI.
+- **SOA × masking interaction**: report `(SOA_baseline − no-SOA_baseline)` vs `(SOA_masked − no-SOA_masked)`. If the latter is larger, masking and SOA compound — strong publishable finding.
 
 ### End-to-end verification
 1. `pytest tests/test_masking.py` (new file): unit test that `extract_orb_prefilter` with all-zero mask reproduces `extract_orb` output exactly; `extract_orb_posthoc` with all-ones mask zeros out channels 3:36 only (RGB channels intact).

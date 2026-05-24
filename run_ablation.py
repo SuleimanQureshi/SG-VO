@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Ablation runner: 3 mask modes × 2 SOA modes = 6 cells on KITTI 00-10.
+"""Ablation runner: 5 mask cells × 2 SOA modes = 10 cells on KITTI 00-10.
+
+Mask cells:
+  baseline         — no masking
+  prefilter        — mean-fill dynamic pixels before ORB (YOLO standard mask)
+  posthoc          — zero ORB channels at dynamic pixels (YOLO standard mask)
+  prefilter_shadow — same as prefilter but with shadow-extended YOLO masks
+  posthoc_shadow   — same as posthoc but with shadow-extended YOLO masks
 
 Usage:
     python run_ablation.py \\
@@ -7,6 +14,7 @@ Usage:
         --disp-net checkpoints/dispnet112_model_best.pth.tar \\
         --dataset-dir /data/kitti/sequences/ \\
         --yolo-cache-dir /cache/kitti_masks/ \\
+        --yolo-shadow-cache-dir /cache/kitti_masks_shadow/ \\
         --output-root vo_results/ablation/ \\
         --sequences 00 01 02 03 04 05 06 07 08 09 10
 """
@@ -35,47 +43,53 @@ SOA_EXTRA_ARGS = [
 ]
 
 CELLS = {
+    # ---- Standard YOLO masks (no shadow fix) ----
     'baseline_no_soa': {
-        'script': 'test_vo.py',
-        'extra': [],
-        'soa': False,
-        'needs_yolo': False,
+        'script': 'test_vo.py', 'extra': [], 'soa': False, 'needs_yolo': False, 'shadow': False,
     },
     'prefilter_no_soa': {
-        'script': 'test_vo_masked.py',
-        'extra': ['--mask-mode', 'prefilter'],
-        'soa': False,
-        'needs_yolo': True,
+        'script': 'test_vo_masked.py', 'extra': ['--mask-mode', 'prefilter'],
+        'soa': False, 'needs_yolo': True, 'shadow': False,
     },
     'posthoc_no_soa': {
-        'script': 'test_vo_masked.py',
-        'extra': ['--mask-mode', 'posthoc'],
-        'soa': False,
-        'needs_yolo': True,
+        'script': 'test_vo_masked.py', 'extra': ['--mask-mode', 'posthoc'],
+        'soa': False, 'needs_yolo': True, 'shadow': False,
     },
     'baseline_soa': {
-        'script': 'test_vo_online.py',
-        'extra': [],
-        'soa': True,
-        'needs_yolo': False,
+        'script': 'test_vo_online.py', 'extra': [], 'soa': True, 'needs_yolo': False, 'shadow': False,
     },
     'prefilter_soa': {
-        'script': 'test_vo_online_masked.py',
-        'extra': ['--mask-mode', 'prefilter'],
-        'soa': True,
-        'needs_yolo': True,
+        'script': 'test_vo_online_masked.py', 'extra': ['--mask-mode', 'prefilter'],
+        'soa': True, 'needs_yolo': True, 'shadow': False,
     },
     'posthoc_soa': {
-        'script': 'test_vo_online_masked.py',
-        'extra': ['--mask-mode', 'posthoc'],
-        'soa': True,
-        'needs_yolo': True,
+        'script': 'test_vo_online_masked.py', 'extra': ['--mask-mode', 'posthoc'],
+        'soa': True, 'needs_yolo': True, 'shadow': False,
+    },
+    # ---- Shadow-extended YOLO masks ----
+    'prefilter_shadow_no_soa': {
+        'script': 'test_vo_masked.py', 'extra': ['--mask-mode', 'prefilter'],
+        'soa': False, 'needs_yolo': True, 'shadow': True,
+    },
+    'posthoc_shadow_no_soa': {
+        'script': 'test_vo_masked.py', 'extra': ['--mask-mode', 'posthoc'],
+        'soa': False, 'needs_yolo': True, 'shadow': True,
+    },
+    'prefilter_shadow_soa': {
+        'script': 'test_vo_online_masked.py', 'extra': ['--mask-mode', 'prefilter'],
+        'soa': True, 'needs_yolo': True, 'shadow': True,
+    },
+    'posthoc_shadow_soa': {
+        'script': 'test_vo_online_masked.py', 'extra': ['--mask-mode', 'posthoc'],
+        'soa': True, 'needs_yolo': True, 'shadow': True,
     },
 }
 
 CELL_ORDER = [
     'baseline_no_soa', 'prefilter_no_soa', 'posthoc_no_soa',
+    'prefilter_shadow_no_soa', 'posthoc_shadow_no_soa',
     'baseline_soa', 'prefilter_soa', 'posthoc_soa',
+    'prefilter_shadow_soa', 'posthoc_shadow_soa',
 ]
 
 # ---------------------------------------------------------------------------
@@ -88,7 +102,9 @@ parser.add_argument('--disp-net', required=True, help='Path to DispNet checkpoin
 parser.add_argument('--dataset-dir', required=True,
                     help='KITTI odometry sequences root (contains 00/, 01/, ...)')
 parser.add_argument('--yolo-cache-dir', required=True,
-                    help='Root of precomputed YOLO mask cache')
+                    help='Root of precomputed YOLO mask cache (standard, no shadow fix)')
+parser.add_argument('--yolo-shadow-cache-dir', default=None,
+                    help='Root of shadow-extended YOLO mask cache; required for shadow cells')
 parser.add_argument('--yolo-weights', default='yolo11s-seg.pt')
 parser.add_argument('--output-root', default='vo_results/ablation/',
                     help='Root dir for all cell outputs')
@@ -178,7 +194,12 @@ def build_inference_cmd(cell_name: str, cell: dict, seq: str, args, out_dir: Pat
         cmd += ['--pretrained-disp', args.disp_net]
         cmd += SOA_EXTRA_ARGS
     if cell['needs_yolo']:
-        cmd += ['--yolo-cache-dir', args.yolo_cache_dir]
+        if cell.get('shadow', False):
+            if not args.yolo_shadow_cache_dir:
+                raise ValueError(f'Cell {cell_name} requires --yolo-shadow-cache-dir')
+            cmd += ['--yolo-cache-dir', args.yolo_shadow_cache_dir]
+        else:
+            cmd += ['--yolo-cache-dir', args.yolo_cache_dir]
         cmd += ['--yolo-weights', args.yolo_weights]
     return cmd
 
@@ -223,86 +244,134 @@ def main():
 
 
 def write_results(all_results: dict, sequences: list, output_root: Path):
+    import math
     metrics_keys = ['ATE', 't_err', 'r_err']
-    header_labels = {
-        'ATE': 'ATE (m)', 't_err': 'Trans %', 'r_err': 'Rot deg/100m'
+    header_labels = {'ATE': 'ATE (m)', 't_err': 'Trans %', 'r_err': 'Rot deg/100m'}
+
+    CELL_LABEL = {
+        'baseline_no_soa': 'Baseline', 'prefilter_no_soa': 'Prefilter',
+        'posthoc_no_soa': 'Posthoc', 'prefilter_shadow_no_soa': 'Prefilter+Shadow',
+        'posthoc_shadow_no_soa': 'Posthoc+Shadow',
+        'baseline_soa': 'Baseline', 'prefilter_soa': 'Prefilter',
+        'posthoc_soa': 'Posthoc', 'prefilter_shadow_soa': 'Prefilter+Shadow',
+        'posthoc_shadow_soa': 'Posthoc+Shadow',
     }
+    NO_SOA_CELLS = [
+        'baseline_no_soa', 'prefilter_no_soa', 'posthoc_no_soa',
+        'prefilter_shadow_no_soa', 'posthoc_shadow_no_soa',
+    ]
+    SOA_CELLS = [
+        'baseline_soa', 'prefilter_soa', 'posthoc_soa',
+        'prefilter_shadow_soa', 'posthoc_shadow_soa',
+    ]
 
-    # Build table: rows=sequences, columns=cell×metric
-    rows = []
-    for seq in sequences:
-        row = {'seq': seq}
-        for cell_name in CELL_ORDER:
-            m = all_results.get(cell_name, {}).get(seq, {})
-            for k in metrics_keys:
-                row[f'{cell_name}/{k}'] = m.get(k, float('nan'))
-        rows.append(row)
+    def get(cell, seq, metric):
+        return all_results.get(cell, {}).get(seq, {}).get(metric, float('nan'))
 
-    # Mean row
-    mean_row = {'seq': 'MEAN'}
-    for cell_name in CELL_ORDER:
-        for k in metrics_keys:
-            vals = [r[f'{cell_name}/{k}'] for r in rows if not __import__('math').isnan(r[f'{cell_name}/{k}'])]
-            mean_row[f'{cell_name}/{k}'] = sum(vals) / len(vals) if vals else float('nan')
-    rows.append(mean_row)
+    def mean_val(cell, metric):
+        vals = [get(cell, s, metric) for s in sequences]
+        vals = [v for v in vals if not math.isnan(v)]
+        return sum(vals) / len(vals) if vals else float('nan')
 
-    # --- CSV ---
+    def fmt(v):
+        return f'{v:.3f}' if not math.isnan(v) else 'N/A'
+
+    all_seqs = sequences + ['MEAN']
+
+    # --- CSV (all 10 cells × 3 metrics) ---
     csv_path = output_root / 'ablation_table.csv'
     col_keys = [f'{c}/{k}' for c in CELL_ORDER for k in metrics_keys]
     with open(csv_path, 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(['seq'] + col_keys)
-        for row in rows:
-            w.writerow([row['seq']] + [f'{row[k]:.3f}' if not __import__("math").isnan(row[k]) else 'N/A' for k in col_keys])
+        for seq in all_seqs:
+            if seq == 'MEAN':
+                row = ['MEAN'] + [fmt(mean_val(c, k)) for c in CELL_ORDER for k in metrics_keys]
+            else:
+                row = [seq] + [fmt(get(c, seq, k)) for c in CELL_ORDER for k in metrics_keys]
+            w.writerow(row)
     print(f'\nCSV → {csv_path}')
 
-    # --- Markdown ---
+    # --- Markdown (split into No-SOA and SOA sub-tables) ---
     md_path = output_root / 'ablation_table.md'
     with open(md_path, 'w') as f:
-        # Header
         f.write('# Ablation Results — YOLO-Masked ORB-SfMLearner\n\n')
-        # Column groups
-        col_headers = ['Seq']
-        for cell_name in CELL_ORDER:
-            label = cell_name.replace('_', ' ')
-            for k in metrics_keys:
-                col_headers.append(f'{label} / {header_labels[k]}')
-        f.write('| ' + ' | '.join(col_headers) + ' |\n')
-        f.write('|' + '---|' * len(col_headers) + '\n')
-        for row in rows:
-            cells = [row['seq']]
-            for cell_name in CELL_ORDER:
-                for k in metrics_keys:
-                    v = row[f'{cell_name}/{k}']
-                    cells.append(f'{v:.3f}' if not __import__('math').isnan(v) else 'N/A')
-            f.write('| ' + ' | '.join(cells) + ' |\n')
 
-        # A vs B delta table
-        f.write('\n## Δ ATE: Approach B − Approach A (positive = B worse = ORB guidance more important)\n\n')
-        f.write('| Seq | Δ ATE no-SOA | Δ ATE SOA |\n')
-        f.write('|---|---|---|\n')
-        for row in rows:
-            d_no_soa = row.get('posthoc_no_soa/ATE', float('nan')) - row.get('prefilter_no_soa/ATE', float('nan'))
-            d_soa = row.get('posthoc_soa/ATE', float('nan')) - row.get('prefilter_soa/ATE', float('nan'))
-            import math
-            f.write(f"| {row['seq']} | {f'{d_no_soa:.3f}' if not math.isnan(d_no_soa) else 'N/A'} | {f'{d_soa:.3f}' if not math.isnan(d_soa) else 'N/A'} |\n")
+        for group_label, group_cells in [('No-SOA', NO_SOA_CELLS), ('SOA', SOA_CELLS)]:
+            f.write(f'## {group_label}\n\n')
+            col_headers = ['Seq'] + [
+                f'{CELL_LABEL[c]} / {header_labels[k]}'
+                for c in group_cells for k in metrics_keys
+            ]
+            f.write('| ' + ' | '.join(col_headers) + ' |\n')
+            f.write('|' + '---|' * len(col_headers) + '\n')
+            for seq in all_seqs:
+                if seq == 'MEAN':
+                    cells = ['MEAN'] + [fmt(mean_val(c, k)) for c in group_cells for k in metrics_keys]
+                else:
+                    cells = [seq] + [fmt(get(c, seq, k)) for c in group_cells for k in metrics_keys]
+                f.write('| ' + ' | '.join(cells) + ' |\n')
+            f.write('\n')
+
+        # Δ ATE tables
+        f.write('## Δ ATE Analysis\n\n')
+
+        # 1. Approach B − A (ORB suppression vs. RGB fill), per shadow variant
+        f.write('### Posthoc − Prefilter (positive = ORB-side suppression worse than full RGB fill)\n\n')
+        f.write('| Seq | No-shadow no-SOA | No-shadow SOA | Shadow no-SOA | Shadow SOA |\n')
+        f.write('|---|---|---|---|---|\n')
+        for seq in all_seqs:
+            fn = mean_val if seq == 'MEAN' else lambda c, k: get(c, seq, k)
+            d1 = fn('posthoc_no_soa', 'ATE') - fn('prefilter_no_soa', 'ATE')
+            d2 = fn('posthoc_soa', 'ATE') - fn('prefilter_soa', 'ATE')
+            d3 = fn('posthoc_shadow_no_soa', 'ATE') - fn('prefilter_shadow_no_soa', 'ATE')
+            d4 = fn('posthoc_shadow_soa', 'ATE') - fn('prefilter_shadow_soa', 'ATE')
+            f.write(f'| {seq} | {fmt(d1)} | {fmt(d2)} | {fmt(d3)} | {fmt(d4)} |\n')
+        f.write('\n')
+
+        # 2. Shadow fix effect: shadow − no-shadow, per ORB approach
+        f.write('### Shadow fix effect: Shadow − No-shadow (negative = shadow fix helps)\n\n')
+        f.write('| Seq | Prefilter no-SOA | Prefilter SOA | Posthoc no-SOA | Posthoc SOA |\n')
+        f.write('|---|---|---|---|---|\n')
+        for seq in all_seqs:
+            fn = mean_val if seq == 'MEAN' else lambda c, k: get(c, seq, k)
+            d1 = fn('prefilter_shadow_no_soa', 'ATE') - fn('prefilter_no_soa', 'ATE')
+            d2 = fn('prefilter_shadow_soa', 'ATE') - fn('prefilter_soa', 'ATE')
+            d3 = fn('posthoc_shadow_no_soa', 'ATE') - fn('posthoc_no_soa', 'ATE')
+            d4 = fn('posthoc_shadow_soa', 'ATE') - fn('posthoc_soa', 'ATE')
+            f.write(f'| {seq} | {fmt(d1)} | {fmt(d2)} | {fmt(d3)} | {fmt(d4)} |\n')
+        f.write('\n')
 
     print(f'Markdown → {md_path}')
 
-    # Risk register: flag sequences with high delta
-    import math
+    # Risk register
     risk_path = output_root / 'risk_report.md'
     with open(risk_path, 'w') as f:
         f.write('# Risk Report\n\n')
-        f.write('## Sequences where A vs B delta > 0.5 m ATE (posthoc worse than prefilter)\n\n')
-        for row in rows[:-1]:
-            for soa_label, a_key, b_key in [
-                ('no-SOA', 'prefilter_no_soa/ATE', 'posthoc_no_soa/ATE'),
-                ('SOA', 'prefilter_soa/ATE', 'posthoc_soa/ATE'),
-            ]:
-                a, b = row.get(a_key, float('nan')), row.get(b_key, float('nan'))
+        f.write('## Posthoc worse than Prefilter by > 0.5 m ATE\n\n')
+        comparisons = [
+            ('no-SOA, no-shadow', 'prefilter_no_soa', 'posthoc_no_soa'),
+            ('SOA, no-shadow', 'prefilter_soa', 'posthoc_soa'),
+            ('no-SOA, shadow', 'prefilter_shadow_no_soa', 'posthoc_shadow_no_soa'),
+            ('SOA, shadow', 'prefilter_shadow_soa', 'posthoc_shadow_soa'),
+        ]
+        for seq in sequences:
+            for label, a_cell, b_cell in comparisons:
+                a, b = get(a_cell, seq, 'ATE'), get(b_cell, seq, 'ATE')
                 if not math.isnan(a) and not math.isnan(b) and (b - a) > 0.5:
-                    f.write(f"- Seq {row['seq']} ({soa_label}): ΔATE = {b - a:.3f} m\n")
+                    f.write(f'- Seq {seq} ({label}): ΔATE = {b - a:.3f} m\n')
+        f.write('\n## Shadow fix hurt by > 0.5 m ATE\n\n')
+        shadow_pairs = [
+            ('no-SOA prefilter', 'prefilter_no_soa', 'prefilter_shadow_no_soa'),
+            ('SOA prefilter', 'prefilter_soa', 'prefilter_shadow_soa'),
+            ('no-SOA posthoc', 'posthoc_no_soa', 'posthoc_shadow_no_soa'),
+            ('SOA posthoc', 'posthoc_soa', 'posthoc_shadow_soa'),
+        ]
+        for seq in sequences:
+            for label, base_cell, shadow_cell in shadow_pairs:
+                base, shad = get(base_cell, seq, 'ATE'), get(shadow_cell, seq, 'ATE')
+                if not math.isnan(base) and not math.isnan(shad) and (shad - base) > 0.5:
+                    f.write(f'- Seq {seq} ({label}): shadow ΔATE = {shad - base:.3f} m\n')
     print(f'Risk report → {risk_path}')
 
 

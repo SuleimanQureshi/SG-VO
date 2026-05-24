@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Dataset and output paths
-DATASET_DIR=/home/suleiman/data/kitti/sequences/
+DATASET_DIR=/home/administrator/data/kitti/sequences/
 OUTPUT_DIR=vo_results/
 
 # Pretrained pose network

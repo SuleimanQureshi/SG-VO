@@ -30,6 +30,8 @@ class YoloMasker:
         conf: float = 0.25,
         iou: float = 0.45,
         dilate_px: int = 5,
+        shadow_px: int = 0,
+        shadow_thresh: float = 0.7,
         device: str = 'cuda',
         cache_dir: str = None,
     ):
@@ -38,6 +40,8 @@ class YoloMasker:
         self.conf = conf
         self.iou = iou
         self.dilate_px = dilate_px
+        self.shadow_px = shadow_px
+        self.shadow_thresh = shadow_thresh
         self.device = device
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self._kernel = (
@@ -70,7 +74,32 @@ class YoloMasker:
                 mask = np.maximum(mask, seg_np)
         if self._kernel is not None and mask.any():
             mask = cv2.dilate(mask, self._kernel)
+        if self.shadow_px > 0 and mask.any():
+            mask = self._extend_shadow(rgb_uint8, mask)
         return mask.astype(np.uint8)
+
+    def _extend_shadow(self, img_rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
+        """Extend mask downward to absorb cast shadows via HSV V-channel intensity gating.
+
+        For each masked column, searches shadow_px rows below the mask boundary and
+        adds pixels whose brightness is below shadow_thresh × mean static-region V.
+        anchor=(0,0) on a (shadow_px+1, 1) kernel causes downward extension because
+        result[r,c] = max(src[r..r-shadow_px, c]), which marks r if a mask exists ≤shadow_px
+        rows above it.
+        """
+        img_hsv = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2HSV)
+        v = img_hsv[:, :, 2].astype(np.float32)
+        static_v = v[mask == 0]
+        if static_v.size < 100:
+            return mask
+        thresh_v = self.shadow_thresh * static_v.mean()
+        # anchor at bottom of vertical kernel → dilation reads pixels ABOVE,
+        # so the mask grows DOWNWARD (toward the shadow on the ground).
+        kernel_down = np.ones((self.shadow_px + 1, 1), np.uint8)
+        search = cv2.dilate(mask, kernel_down, anchor=(0, self.shadow_px))
+        search[mask > 0] = 0  # exclude original mask region; keep only below-boundary rows
+        shadow_pixels = (search > 0) & (v < thresh_v)
+        return np.where(shadow_pixels, np.uint8(1), mask)
 
     def get_mask(self, sequence: str, stem: str) -> np.ndarray:
         """Load a precomputed mask from cache. Raises FileNotFoundError if missing."""
@@ -109,6 +138,8 @@ def precompute(args):
         conf=args.conf,
         iou=args.iou,
         dilate_px=args.dilate_px,
+        shadow_px=args.shadow_px,
+        shadow_thresh=args.shadow_thresh,
         device=args.device,
     )
     dataset_dir = Path(args.dataset_dir)
@@ -176,6 +207,10 @@ if __name__ == '__main__':
     pc.add_argument('--conf', type=float, default=0.25)
     pc.add_argument('--iou', type=float, default=0.45)
     pc.add_argument('--dilate-px', type=int, default=5)
+    pc.add_argument('--shadow-px', type=int, default=0,
+                    help='Rows to search below mask for shadow pixels (0=disabled)')
+    pc.add_argument('--shadow-thresh', type=float, default=0.7,
+                    help='V-channel fraction of static-mean below which pixel is shadow')
     pc.add_argument('--device', default='cuda')
     pc.add_argument('--force', action='store_true', help='Recompute even if cache file exists')
 

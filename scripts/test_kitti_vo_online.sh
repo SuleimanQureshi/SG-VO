@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Dataset and output paths
-DATASET_DIR=/home/suleiman/data/kitti/sequences/
+DATASET_DIR=/home/administrator/data/kitti/sequences/
 OUTPUT_DIR=vo_results_online/
 
 # Pretrained models
@@ -10,7 +10,7 @@ DISP_NET=checkpoints/models_Dec28/dispnet112_model_best.pth.tar
 
 # Run online VO test
 CUDA_VISIBLE_DEVICES=0 \
-/home/suleiman/micromamba/envs/orbsfm/bin/python test_vo_online.py \
+python test_vo_online.py \
     -p 1 \
     -s 0.1 \
     -c 0.5 \
@@ -34,4 +34,4 @@ CUDA_VISIBLE_DEVICES=0 \
     # --output-disp  # Optional output disparity
 
 # Evaluate VO results
-/home/suleiman/micromamba/envs/orbsfm/bin/python ./kitti_eval/eval_odom.py --result=$OUTPUT_DIR --align='7dof'
+python ./kitti_eval/eval_odom.py --result=$OUTPUT_DIR --align='7dof'
