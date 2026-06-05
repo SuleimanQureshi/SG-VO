@@ -1,0 +1,81 @@
+=> 36 drives; dst=/home/administrator/data/kitti_raw_dl jobs=2
+  ok 2011_09_26_drive_0001: dl 459 MB in 307s (1.5 MB/s), extracted 324 files in 0s
+  [1/36] elapsed 5.1 min  ok=1 skip=0 err=0
+  ok 2011_09_26_drive_0005: dl 646 MB in 436s (1.5 MB/s), extracted 462 files in 0s
+  [2/36] elapsed 7.3 min  ok=2 skip=0 err=0
+  ok 2011_09_26_drive_0011: dl 940 MB in 631s (1.5 MB/s), extracted 699 files in 0s
+  [3/36] elapsed 15.6 min  ok=3 skip=0 err=0
+  ok 2011_09_26_drive_0014: dl 1262 MB in 848s (1.5 MB/s), extracted 942 files in 0s
+  [4/36] elapsed 21.4 min  ok=4 skip=0 err=0
+  ok 2011_09_26_drive_0017: dl 470 MB in 313s (1.5 MB/s), extracted 342 files in 0s
+  [5/36] elapsed 26.6 min  ok=5 skip=0 err=0
+  ok 2011_09_26_drive_0015: dl 1207 MB in 807s (1.5 MB/s), extracted 891 files in 0s
+  [6/36] elapsed 29.1 min  ok=6 skip=0 err=0
+  ok 2011_09_26_drive_0018: dl 1116 MB in 740s (1.5 MB/s), extracted 810 files in 0s
+  [7/36] elapsed 39.0 min  ok=7 skip=0 err=0
+  ok 2011_09_26_drive_0019: dl 2098 MB in 1396s (1.5 MB/s), extracted 1443 files in 1s
+  [8/36] elapsed 52.4 min  ok=8 skip=0 err=0
+  ok 2011_09_26_drive_0028: dl 1908 MB in 1281s (1.5 MB/s), extracted 1290 files in 0s
+  [9/36] elapsed 73.8 min  ok=9 skip=0 err=0
+  ok 2011_09_26_drive_0022: dl 3410 MB in 2286s (1.5 MB/s), extracted 2400 files in 1s
+  [10/36] elapsed 77.1 min  ok=10 skip=0 err=0
+  ok 2011_09_26_drive_0035: dl 512 MB in 362s (1.4 MB/s), extracted 393 files in 0s
+  [11/36] elapsed 83.1 min  ok=11 skip=0 err=0
+  ok 2011_09_26_drive_0032: dl 1452 MB in 971s (1.5 MB/s), extracted 1170 files in 0s
+  [12/36] elapsed 89.9 min  ok=12 skip=0 err=0
+  ok 2011_09_26_drive_0039: dl 1538 MB in 1026s (1.5 MB/s), extracted 1185 files in 0s
+  [13/36] elapsed 100.2 min  ok=13 skip=0 err=0
+  ok 2011_09_26_drive_0051: dl 1702 MB in 1224s (1.4 MB/s), extracted 1314 files in 0s
+  [14/36] elapsed 110.4 min  ok=14 skip=0 err=0
+  ok 2011_09_26_drive_0060: dl 299 MB in 201s (1.5 MB/s), extracted 234 files in 0s
+  [15/36] elapsed 113.7 min  ok=15 skip=0 err=0
+  ok 2011_09_26_drive_0057: dl 1322 MB in 896s (1.5 MB/s), extracted 1083 files in 0s
+  [16/36] elapsed 115.2 min  ok=16 skip=0 err=0
+  ok 2011_09_26_drive_0070: dl 1759 MB in 1185s (1.5 MB/s), extracted 1260 files in 0s
+  [17/36] elapsed 134.9 min  ok=17 skip=0 err=0
+  ok 2011_09_26_drive_0079: dl 439 MB in 354s (1.2 MB/s), extracted 300 files in 0s
+  [18/36] elapsed 140.9 min  ok=18 skip=0 err=0
+  ok 2011_09_26_drive_0061: dl 3050 MB in 1986s (1.5 MB/s), extracted 2109 files in 1s
+  [19/36] elapsed 146.8 min  ok=19 skip=0 err=0
+  ok 2011_09_26_drive_0091: dl 1420 MB in 956s (1.5 MB/s), extracted 1020 files in 0s
+  [20/36] elapsed 162.8 min  ok=20 skip=0 err=0
+  retry 2011_09_26_drive_0095 (attempt 1/5, wait 10s): curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to s3.eu-central-1.amazonaws.com:443 
+curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to s3.eu-central-1.amazonaws.com:443 
+curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to s3.eu-central-1.amazonaws.com:443 
+curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to s3.eu-central-1.amazonaws.com:443 
+curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to s3.eu-central-1.amazonaws.com:443 
+curl: (35) OpenSSL SSL_connect: Connection reset by peer in connection to s3.eu-central-1.amazonaws.com:443
+  ok 2011_09_26_drive_0087: dl 3139 MB in 2045s (1.5 MB/s), extracted 2187 files in 1s
+  [21/36] elapsed 175.0 min  ok=21 skip=0 err=0
+  ok 2011_09_26_drive_0095: dl 1097 MB in 804s (1.4 MB/s), extracted 804 files in 0s
+  [22/36] elapsed 176.2 min  ok=22 skip=0 err=0
+  ok 2011_09_26_drive_0113: dl 372 MB in 251s (1.5 MB/s), extracted 261 files in 0s
+  [23/36] elapsed 180.4 min  ok=23 skip=0 err=0
+  ok 2011_09_26_drive_0119: dl 6 MB in 5s (1.2 MB/s), extracted 11 files in 0s
+  [24/36] elapsed 180.4 min  ok=24 skip=0 err=0
+  ok 2011_09_26_drive_0104: dl 1310 MB in 870s (1.5 MB/s), extracted 936 files in 0s
+  skip 2011_09_29_drive_0026 (already done)
+  [25/36] elapsed 189.5 min  ok=25 skip=0 err=0
+  [26/36] elapsed 189.5 min  ok=25 skip=1 err=0
+  ok 2011_09_29_drive_0108: dl 14 MB in 10s (1.4 MB/s), extracted 28 files in 0s
+  [27/36] elapsed 189.6 min  ok=26 skip=1 err=0
+  ok 2011_09_29_drive_0004: dl 1407 MB in 953s (1.5 MB/s), extracted 1017 files in 0s
+  [28/36] elapsed 196.3 min  ok=27 skip=1 err=0
+  ok 2011_09_30_drive_0020: dl 4475 MB in 3008s (1.5 MB/s), extracted 3312 files in 1s
+  [29/36] elapsed 239.8 min  ok=28 skip=1 err=0
+  ok 2011_09_30_drive_0033: dl 6555 MB in 4391s (1.5 MB/s), extracted 4782 files in 6s
+  [30/36] elapsed 313.1 min  ok=29 skip=1 err=0
+  ok 2011_09_30_drive_0034: dl 5080 MB in 3382s (1.5 MB/s), extracted 3672 files in 1s
+  [31/36] elapsed 369.5 min  ok=30 skip=1 err=0
+  ok 2011_09_30_drive_0072: dl 5 MB in 4s (1.2 MB/s), extracted 10 files in 0s
+  [32/36] elapsed 369.6 min  ok=31 skip=1 err=0
+  ok 2011_09_30_drive_0028: dl 21199 MB in 14251s (1.5 MB/s), extracted 15531 files in 47s
+  [33/36] elapsed 434.6 min  ok=32 skip=1 err=0
+  ok 2011_10_03_drive_0042: dl 4239 MB in 2835s (1.5 MB/s), extracted 3510 files in 1s
+  [34/36] elapsed 481.9 min  ok=33 skip=1 err=0
+  ok 2011_10_03_drive_0058: dl 60 MB in 42s (1.4 MB/s), extracted 87 files in 0s
+  [35/36] elapsed 482.6 min  ok=34 skip=1 err=0
+  ok 2011_10_03_drive_0034: dl 19782 MB in 10045s (2.0 MB/s), extracted 13989 files in 49s
+  [36/36] elapsed 537.8 min  ok=35 skip=1 err=0
+
+Total time: 537.8 min  ok=35 skip=1 err=0

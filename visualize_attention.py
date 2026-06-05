@@ -10,7 +10,7 @@ from skimage.transform import resize as imresize
 from skimage import img_as_ubyte
 from tqdm import tqdm
 from inverse_warp import *
-from utils import extract_orb
+from utils import get_sift_module, build_sift_input
 
 
 parser = argparse.ArgumentParser(description='Script for visualizing attention weights',
@@ -21,6 +21,8 @@ parser.add_argument("--no-resize", action='store_true', help="no resizing is don
 parser.add_argument("--frame_folder", type=str, required=True, help="Path to the folder containing frames.")
 parser.add_argument("--output_dir", type=str, default="attn_weights", help="Path to the output directory (default: attn_weights).",)
 parser.add_argument("--weights", type=str, required=True, help="Path to the posenet checkpoints")
+parser.add_argument("--use-reflection-mask", action="store_true", help="Suppress SIFT KPs on saturated/specular pixels and image borders.")
+parser.add_argument("--sift-features", type=int, default=1000, help="Maximum number of SIFT keypoints per frame.")
 
 device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
@@ -33,11 +35,9 @@ def load_tensor_image(filename, args):
         img = imresize(img, (args.img_height, args.img_width))
         img = img_as_ubyte(img)
 
-    img = extract_orb(img).astype(np.float32)
-    img = np.transpose(img, (2, 0, 1))
-
+    img = np.transpose(img.astype(np.float32), (2, 0, 1))
     tensor = torch.from_numpy(img).unsqueeze(0) / 255.0
-    tensor[:, :3] = (tensor[:, :3] - 0.45) / 0.225
+    tensor = (tensor - 0.45) / 0.225
     return tensor
 
 @torch.no_grad()
@@ -54,13 +54,16 @@ def main():
     frame_files = sorted([os.path.join(args.frame_folder, f) for f in os.listdir(args.frame_folder) if f.endswith(('.png', '.jpg'))])
 
     img_width, img_height = 832, 256
+    sift_module = get_sift_module(device, num_features=args.sift_features)
 
     for frame_idx in tqdm(range(len(frame_files) - 1)):
         img1_path = frame_files[frame_idx]
         img2_path = frame_files[frame_idx + 1]
-        
-        tensor_img1 = load_tensor_image(img1_path, args).to(device)
-        tensor_img2 = load_tensor_image(img2_path, args).to(device)
+
+        rgb_img1 = load_tensor_image(img1_path, args).to(device)
+        rgb_img2 = load_tensor_image(img2_path, args).to(device)
+        tensor_img1 = build_sift_input(rgb_img1, sift_module, args.use_reflection_mask)
+        tensor_img2 = build_sift_input(rgb_img2, sift_module, args.use_reflection_mask)
 
         pose, att_weights = pose_net(tensor_img1, tensor_img2, True)
 

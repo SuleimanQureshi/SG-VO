@@ -4,7 +4,6 @@ from imageio import imread
 from path import Path
 import random
 import os
-from utils import extract_orb
 
 def load_as_float(path):
     return imread(path)
@@ -55,17 +54,9 @@ class SequenceFolder(data.Dataset):
     def __getitem__(self, index):
         sample = self.samples[index]
 
-        # Load images
-        tgt_img = load_as_float(sample['tgt'])
-        ref_imgs = [load_as_float(ref_img) for ref_img in sample['ref_imgs']]
-
-        # Apply ORB augmentation
-        tgt_img = extract_orb(tgt_img)
-        ref_imgs = [extract_orb(ref_img) for ref_img in ref_imgs]
-
-        # Convert to float32 (after ORB to avoid interfering with feature detection)
-        tgt_img = tgt_img.astype(np.float32)
-        ref_imgs = [img.astype(np.float32) for img in ref_imgs]
+        # Load images as plain RGB; SIFT extraction happens on GPU downstream.
+        tgt_img = load_as_float(sample['tgt']).astype(np.float32)
+        ref_imgs = [load_as_float(ref_img).astype(np.float32) for ref_img in sample['ref_imgs']]
 
         # Apply transforms if provided
         if self.transform is not None:

@@ -13,7 +13,7 @@ import torch.utils.data
 import models
 
 import custom_transforms
-from utils import tensor2array, save_checkpoint, compute_depth, compute_pose_with_inv
+from utils import tensor2array, save_checkpoint, compute_depth, compute_pose_with_inv, get_sift_module, build_sift_input
 from datasets.sequence_folders import SequenceFolder
 from datasets.pair_folders import PairFolder
 from loss_functions import compute_smooth_loss, compute_photo_and_geometry_loss, compute_errors
@@ -58,6 +58,8 @@ parser.add_argument('--name', dest='name', type=str, required=True, help='name o
 parser.add_argument('--padding-mode', type=str, choices=['zeros', 'border'], default='zeros',
                     help='padding mode for image warping: zeros null gradients outside target image, border only null gradients outside x or y')
 parser.add_argument('--with-gt', action='store_true', help='use ground truth for validation. See data/kitti_raw_loader.py for an example')
+parser.add_argument('--use-reflection-mask', action='store_true', help='Suppress SIFT keypoints on saturated/specular pixels and image borders.')
+parser.add_argument('--sift-features', type=int, default=1000, help='Maximum number of SIFT keypoints per frame.')
 
 # ============================================================
 # Global State
@@ -155,7 +157,13 @@ def build_models(args):
     if args.pretrained_pose:
         print("=> using pre-trained weights for PoseResNet")
         weights = torch.load(args.pretrained_pose)
-        pose_net.load_state_dict(weights['state_dict'], strict=False)
+        ckpt = weights['state_dict']
+        model_state = pose_net.state_dict()
+        compatible = {k: v for k, v in ckpt.items() if k in model_state and model_state[k].shape == v.shape}
+        skipped = [k for k in ckpt if k not in compatible]
+        if skipped:
+            print(f'=> skipping {len(skipped)} checkpoint tensors with mismatched shape (e.g. {skipped[0]})')
+        pose_net.load_state_dict(compatible, strict=False)
 
     disp_net = torch.nn.DataParallel(disp_net)
     pose_net = torch.nn.DataParallel(pose_net)
@@ -275,6 +283,8 @@ def train(args, train_loader, disp_net, pose_net, optimizer, epoch_size, logger,
     end = time.time()
     logger.train_bar.update(0)
 
+    sift_module = get_sift_module(device, num_features=args.sift_features)
+
     for i, (tgt_img, ref_imgs, intrinsics, intrinsics_inv) in enumerate(train_loader):
         log_losses = i > 0 and n_iter % args.print_freq == 0
 
@@ -286,8 +296,11 @@ def train(args, train_loader, disp_net, pose_net, optimizer, epoch_size, logger,
         tgt_img_forDepth = tgt_img[:, :3, :, :]
         ref_imgs_forDepth = [img[:, :3, :, :] for img in ref_imgs]
 
+        tgt_img_forPose = build_sift_input(tgt_img_forDepth, sift_module, args.use_reflection_mask)
+        ref_imgs_forPose = [build_sift_input(img, sift_module, args.use_reflection_mask) for img in ref_imgs_forDepth]
+
         tgt_depth, ref_depths = compute_depth(disp_net, tgt_img_forDepth, ref_imgs_forDepth)
-        poses, poses_inv = compute_pose_with_inv(pose_net, tgt_img, ref_imgs)
+        poses, poses_inv = compute_pose_with_inv(pose_net, tgt_img_forPose, ref_imgs_forPose)
 
         loss_1, loss_3 = compute_photo_and_geometry_loss(
             tgt_img_forDepth, ref_imgs_forDepth, intrinsics, tgt_depth, ref_depths,
@@ -337,6 +350,8 @@ def validate_without_gt(args, val_loader, disp_net, pose_net, epoch, logger, out
     disp_net.eval()
     pose_net.eval()
 
+    sift_module = get_sift_module(device, num_features=args.sift_features)
+
     end = time.time()
     logger.valid_bar.update(0)
 
@@ -348,6 +363,8 @@ def validate_without_gt(args, val_loader, disp_net, pose_net, epoch, logger, out
 
         tgt_img_forDepth = tgt_img[:, :3, :, :]
         ref_imgs_forDepth = [img[:, :3, :, :] for img in ref_imgs]
+        tgt_img_forPose = build_sift_input(tgt_img_forDepth, sift_module, args.use_reflection_mask)
+        ref_imgs_forPose = [build_sift_input(img, sift_module, args.use_reflection_mask) for img in ref_imgs_forDepth]
 
         tgt_depth = [1 / disp_net(tgt_img_forDepth)]
         ref_depths = []
@@ -369,7 +386,7 @@ def validate_without_gt(args, val_loader, disp_net, pose_net, epoch, logger, out
                 epoch
             )
 
-        poses, poses_inv = compute_pose_with_inv(pose_net, tgt_img, ref_imgs)
+        poses, poses_inv = compute_pose_with_inv(pose_net, tgt_img_forPose, ref_imgs_forPose)
 
         loss_1, loss_3 = compute_photo_and_geometry_loss(
             tgt_img_forDepth, ref_imgs_forDepth, intrinsics, tgt_depth, ref_depths,

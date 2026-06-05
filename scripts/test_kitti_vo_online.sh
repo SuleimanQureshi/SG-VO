@@ -1,12 +1,12 @@
 #!/bin/bash
 
 # Dataset and output paths
-DATASET_DIR=/scratch/data/kitti/data_odometry_color/dataset/sequences/
+DATASET_DIR=/home/administrator/data/kitti/sequences/
 OUTPUT_DIR=vo_results_online/
 
 # Pretrained models
-POSE_NET=checkpoints/exp_pose112_model_best.pth.tar
-DISP_NET=checkpoints/dispnet112_model_best.pth.tar
+POSE_NET=checkpoints/models_Dec28/exp_pose112_model_best.pth.tar
+DISP_NET=checkpoints/models_Dec28/dispnet112_model_best.pth.tar
 
 # Run online VO test
 CUDA_VISIBLE_DEVICES=0 \

@@ -127,7 +127,7 @@ class PoseResNet(nn.Module):
     def __init__(self, num_layers = 18, pretrained = True):
         super(PoseResNet, self).__init__()
         self.encoder_rgb = ResnetEncoder(num_layers = num_layers, pretrained = pretrained, num_input_images=2, input_image_channel=3)
-        self.encoder_orb = ResnetEncoder(num_layers = num_layers, pretrained = pretrained, num_input_images=2, input_image_channel=33)
+        self.encoder_orb = ResnetEncoder(num_layers = num_layers, pretrained = pretrained, num_input_images=2, input_image_channel=129)
         self.crossAttention = MultiHeadCrossAttention(in_channels=512, emb_dim=128, num_heads=8)
         self.decoder = PoseDecoder(self.encoder_rgb.num_ch_enc, num_input_features=2)
 
@@ -156,8 +156,8 @@ if __name__ == "__main__":
     model = PoseResNet().cuda()
     model.train()
 
-    tgt_img = torch.randn(4, 36, 256, 832).cuda()
-    ref_imgs = [torch.randn(4, 36, 256, 832).cuda() for i in range(2)]
+    tgt_img = torch.randn(4, 132, 256, 832).cuda()
+    ref_imgs = [torch.randn(4, 132, 256, 832).cuda() for i in range(2)]
 
     pose = model(tgt_img, ref_imgs[0])
 

@@ -1,7 +1,9 @@
 from __future__ import division
 import numpy as np
 from path import Path
-import scipy.misc
+import imageio.v2 as imageio
+from skimage.transform import resize as _sk_resize
+from skimage import img_as_ubyte
 from collections import Counter
 
 
@@ -124,7 +126,7 @@ class KittiRawLoader(object):
             if fr == '\n':
                 continue
             date, drive, frame_id = fr.split(' ')
-            curr_fid = '%.10d' % (np.int(frame_id[:-1]))
+            curr_fid = '%.10d' % (int(frame_id[:-1]))
             if drive not in self.static_frames.keys():
                 self.static_frames[drive] = []
             self.static_frames[drive].append(curr_fid)
@@ -216,12 +218,12 @@ class KittiRawLoader(object):
 
     def load_image(self, scene_data, tgt_idx):
         img_file = scene_data['dir']/'image_{}'.format(scene_data['cid'])/'data'/scene_data['frame_id'][tgt_idx]+'.png'
-        if not img_file.isfile():
+        if not img_file.is_file():
             return None
-        img = scipy.misc.imread(img_file)
+        img = imageio.imread(img_file)
         zoom_y = self.img_height/img.shape[0]
         zoom_x = self.img_width/img.shape[1]
-        img = scipy.misc.imresize(img, (self.img_height, self.img_width))
+        img = img_as_ubyte(_sk_resize(img, (self.img_height, self.img_width), anti_aliasing=True))
         return img, zoom_x, zoom_y
 
     def read_raw_calib_file(self, filepath):
@@ -286,7 +288,7 @@ class KittiRawLoader(object):
 
         # project to image
         depth = np.zeros((self.img_height // self.depth_size_ratio, self.img_width // self.depth_size_ratio)).astype(np.float32)
-        depth[velo_pts_im[:, 1].astype(np.int), velo_pts_im[:, 0].astype(np.int)] = velo_pts_im[:, 2]
+        depth[velo_pts_im[:, 1].astype(int), velo_pts_im[:, 0].astype(int)] = velo_pts_im[:, 2]
 
         # find the duplicate points and choose the closest depth
         inds = sub2ind(depth.shape, velo_pts_im[:, 1], velo_pts_im[:, 0])

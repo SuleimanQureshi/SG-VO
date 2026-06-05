@@ -52,7 +52,8 @@ def resnet_multiimage_input(num_layers, pretrained=False, num_input_images=1, in
     model = ResNetMultiImageInput(block_type, blocks, num_input_images=num_input_images, input_image_channel=input_image_channel)
 
     if pretrained:
-        loaded = model_zoo.load_url(models.resnet.model_urls['resnet{}'.format(num_layers)])
+        weights_enum = {18: models.ResNet18_Weights, 50: models.ResNet50_Weights}[num_layers]
+        loaded = model_zoo.load_url(weights_enum.IMAGENET1K_V1.url)
         expand = int(num_input_images * input_image_channel / 3)
         loaded['conv1.weight'] = torch.cat(
             [loaded['conv1.weight']] * expand, 1) / num_input_images
